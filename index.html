@@ -131,8 +131,12 @@
     <label>اسم المجسم
       <input name="name" required maxlength="120">
     </label>
-    <label>رابط الملف على درايف
+    <label>ملف المجسم: الصق رابطه على درايف
       <input name="driveLink" type="url" placeholder="https://drive.google.com/..." dir="ltr">
+    </label>
+    <label>أو ارفع الملف من جهازك
+      <input name="model" type="file">
+      <span class="hint" id="modelHint"></span>
     </label>
     <label>الصورة
       <input name="image" type="file" accept="image/*">
@@ -245,7 +249,7 @@ const ROOT_NAME = 'Print3D Manager';
 
 // مخطط قاعدة البيانات: كل تبويب وأعمدته. الدفعات القادمة تضيف تبويبات هنا.
 const SCHEMA = {
-  Files: ['id','name','driveLink','imageId','x','y','z','volume','grams','minutes','price','material','notes','createdAt'],
+  Files: ['id','name','driveLink','imageId','x','y','z','volume','grams','minutes','price','material','notes','createdAt','folderId','fileName'],
   Settings: ['key','value']
 };
 const DEFAULT_SETTINGS = {
@@ -408,6 +412,44 @@ async function uploadImage(blob, name) {
   const r = await api(UPLOAD + '/files?uploadType=multipart&fields=id', { method: 'POST', body: fd });
   return r.id;
 }
+// مجلد "المجسمات" داخل مجلد التطبيق، وبداخله مجلد لكل مجسم. يُنشأ عند أول رفع.
+async function ensureModelsFolder() {
+  if (state.ids.models) return state.ids.models;
+  let id = await findByRole('models');
+  if (!id) id = await createDriveItem('المجسمات', 'application/vnd.google-apps.folder', 'models', state.ids.root);
+  state.ids.models = id;
+  return id;
+}
+// رفع متقطّع (resumable) يتحمل الملفات الكبيرة ويعرض نسبة التقدم.
+async function uploadModelFile(file, parent, onProgress) {
+  const meta = { name: file.name, parents: [parent], appProperties: { [APP_KEY]: 'modelfile' } };
+  const type = file.type || 'application/octet-stream';
+  const init = await apiRaw(UPLOAD + '/files?uploadType=resumable&fields=id,webViewLink', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type },
+    body: JSON.stringify(meta)
+  });
+  const loc = init.headers.get('Location');
+  if (!loc) {
+    const fd = new FormData();
+    fd.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+    fd.append('file', file);
+    return api(UPLOAD + '/files?uploadType=multipart&fields=id,webViewLink', { method: 'POST', body: fd });
+  }
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', loc);
+    x.setRequestHeader('Content-Type', type);
+    x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round(e.loaded / e.total * 100)); };
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) {
+        try { ok(JSON.parse(x.responseText)); } catch (e) { no(new Error('رد غير متوقع من درايف')); }
+      } else no(new Error('فشل رفع الملف (' + x.status + ')'));
+    };
+    x.onerror = () => no(new Error('انقطع الاتصال أثناء رفع الملف'));
+    x.send(file);
+  });
+}
 async function deleteDriveFile(id) {
   if (!id) return;
   try { await apiRaw(DRIVE + '/files/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { /* غير حرج */ }
@@ -426,7 +468,7 @@ async function imageUrl(id) {
 async function loadData() {
   const id = state.ids.sheet;
   const url = SHEETS + '/' + id + '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE'
-    + '&ranges=' + encodeURIComponent('Files!A2:N') + '&ranges=' + encodeURIComponent('Settings!A2:B');
+    + '&ranges=' + encodeURIComponent('Files!A2:' + String.fromCharCode(64 + SCHEMA.Files.length)) + '&ranges=' + encodeURIComponent('Settings!A2:B');
   const r = await api(url);
   const fRows = (r.valueRanges[0].values || []);
   const sRows = (r.valueRanges[1].values || []);
@@ -532,9 +574,16 @@ function render() {
     const act = el('div', 'card-actions');
     const link = safeUrl(String(f.driveLink || ''));
     if (link) {
-      const a = el('a', 'btn-teal', 'فتح الملف');
+      const a = el('a', 'btn-teal', 'الملف');
       a.href = link; a.target = '_blank'; a.rel = 'noopener';
+      if (f.fileName) a.title = String(f.fileName);
       act.appendChild(a);
+    }
+    if (f.folderId) {
+      const fa = el('a', 'btn-light', 'المجلد');
+      fa.href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(String(f.folderId));
+      fa.target = '_blank'; fa.rel = 'noopener';
+      act.appendChild(fa);
     }
     const eb = el('button', 'btn-light', 'تعديل'); eb.type = 'button'; eb.onclick = () => openFileDlg(f.id);
     const db = el('button', 'btn-danger', 'حذف'); db.type = 'button'; db.onclick = () => removeFile(f.id);
@@ -567,6 +616,9 @@ function openFileDlg(id) {
     }
     if (f.imageId) imageUrl(f.imageId).then((u) => { if (state.editingId === id) { pv.src = u; pv.hidden = false; } }).catch(() => {});
   }
+  $('modelHint').textContent = (f && f.fileName)
+    ? 'الملف المرفوع حالياً: ' + f.fileName + '. اختيار ملف جديد يضيفه لنفس مجلد المجسم ويحدّث الرابط.'
+    : 'يُرفع إلى مجلد خاص بالمجسم داخل مجلد التطبيق على درايف، ويُسجَّل رابطه تلقائياً.';
   updateCalcBox();
   $('fileDlg').showModal();
 }
@@ -609,8 +661,19 @@ $('fileForm').addEventListener('submit', async (e) => {
       price: num(v.price.value),
       material: v.material.value.trim(),
       notes: v.notes.value.trim(),
-      createdAt: existing ? existing.createdAt : new Date().toISOString()
+      createdAt: existing ? existing.createdAt : new Date().toISOString(),
+      folderId: existing ? existing.folderId : '',
+      fileName: (existing && link === String(existing.driveLink || '')) ? existing.fileName : ''
     };
+    const modelFile = v.model.files[0];
+    if (modelFile) {
+      const parent = await ensureModelsFolder();
+      if (!rec.folderId) rec.folderId = await createDriveItem(rec.name || rec.id, 'application/vnd.google-apps.folder', 'model', parent);
+      const up = await uploadModelFile(modelFile, rec.folderId, (pct) => { btn.textContent = 'رفع الملف ' + pct + '%'; });
+      rec.driveLink = up.webViewLink || ('https://drive.google.com/file/d/' + up.id + '/view');
+      rec.fileName = modelFile.name;
+      btn.textContent = 'جاري الحفظ...';
+    }
     const picked = v.image.files[0];
     let oldImage = '';
     if (picked) {
