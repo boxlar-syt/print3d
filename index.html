@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مدير الطباعة ثلاثية الأبعاد</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #14233c; --navy-2: #1e3355; --teal: #0f8b8d; --teal-2: #0b6f71;
+    --amber: #f2a900; --bg: #f3f5f9; --card: #ffffff; --line: #dfe4ec;
+    --text: #1b2433; --muted: #66728a; --danger: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Cairo', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  button, input, select, textarea { font-family: inherit; font-size: 1rem; }
+  button { cursor: pointer; border: 0; border-radius: 10px; padding: .55rem 1rem; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .btn-teal { background: var(--teal); color: #fff; }
+  .btn-teal:hover { background: var(--teal-2); }
+  .btn-amber { background: var(--amber); color: var(--navy); }
+  .btn-ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  .btn-light { background: #eef1f6; color: var(--navy); }
+  .btn-danger { background: #fbeceb; color: var(--danger); }
+
+  /* شاشة الدخول */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem;
+    background: linear-gradient(160deg, var(--navy), var(--navy-2)); }
+  .login-box { background: #fff; border-radius: 18px; padding: 2rem; max-width: 420px; width: 100%; text-align: center; }
+  .login-box h1 { margin: 0 0 .5rem; color: var(--navy); font-size: 1.5rem; }
+  .login-box p { color: var(--muted); margin: 0 0 1.25rem; line-height: 1.8; }
+  .login-box button { width: 100%; padding: .8rem; font-size: 1.05rem; }
+  .warn { background: #fff6dd; border: 1px solid var(--amber); border-radius: 10px; padding: .75rem; margin-top: 1rem; font-size: .9rem; text-align: right; }
+
+  /* التطبيق */
+  header { background: var(--navy); color: #fff; padding: .8rem 1rem; position: sticky; top: 0; z-index: 5; }
+  .bar { max-width: 1200px; margin: 0 auto; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+  .bar h1 { font-size: 1.15rem; margin: 0; flex: 1 1 auto; min-width: 140px; }
+  .bar h1 span { color: var(--amber); }
+  #search { flex: 1 1 220px; padding: .55rem .9rem; border-radius: 10px; border: 0; }
+  main { max-width: 1200px; margin: 0 auto; padding: 1rem; }
+  .summary { color: var(--muted); margin-bottom: .8rem; font-size: .95rem; }
+  .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .thumb { aspect-ratio: 4 / 3; background: #e9edf3; display: grid; place-items: center; color: var(--muted); font-size: .9rem; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card-body { padding: .8rem .9rem; flex: 1; display: flex; flex-direction: column; gap: .45rem; }
+  .card-title { font-weight: 700; font-size: 1.05rem; color: var(--navy); overflow-wrap: anywhere; }
+  .specs { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .6rem; font-size: .88rem; color: var(--muted); }
+  .specs b { color: var(--text); font-weight: 600; }
+  .price { font-size: 1.2rem; font-weight: 700; color: var(--teal-2); }
+  .notes { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+  .card-actions { display: flex; gap: .4rem; margin-top: auto; padding-top: .4rem; }
+  .card-actions > * { flex: 1; text-align: center; padding: .45rem .3rem; font-size: .9rem; border-radius: 9px; text-decoration: none; font-weight: 600; }
+  .empty { text-align: center; padding: 3rem 1rem; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 14px; }
+
+  /* النوافذ */
+  dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, 94vw); max-height: 92vh; }
+  dialog::backdrop { background: rgba(20,35,60,.55); }
+  dialog form { padding: 1.2rem; display: flex; flex-direction: column; gap: .8rem; }
+  dialog h2 { margin: 0; color: var(--navy); font-size: 1.2rem; }
+  label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; font-weight: 600; color: var(--navy); }
+  input, select, textarea { padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: #fff; width: 100%; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal); border-color: transparent; }
+  .row { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .preview { max-height: 160px; border-radius: 10px; object-fit: contain; background: #e9edf3; }
+  .dlg-actions { display: flex; gap: .5rem; justify-content: flex-start; margin-top: .3rem; }
+  .links { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .links a { color: var(--teal-2); font-weight: 600; }
+  .hint { font-size: .82rem; color: var(--muted); font-weight: 400; }
+
+  .cost-line { font-size: .86rem; color: var(--muted); }
+  .cost-line b { color: var(--text); }
+  .cost-line .neg { color: var(--danger); font-weight: 700; }
+  .cost-line .pos { color: var(--teal-2); font-weight: 700; }
+  .calc-box { background: #f1f7f7; border: 1px solid #cfe5e5; border-radius: 10px; padding: .7rem; font-size: .9rem; display: flex; flex-direction: column; gap: .35rem; }
+  .calc-box .big { font-size: 1.05rem; font-weight: 700; color: var(--navy); }
+  .calc-box button { align-self: flex-start; padding: .35rem .8rem; font-size: .88rem; }
+  dialog h3 { margin: .4rem 0 0; font-size: 1rem; color: var(--teal-2); border-top: 1px solid var(--line); padding-top: .7rem; }
+  .quote-row { display: grid; grid-template-columns: 1fr 80px auto; gap: .4rem; align-items: center; }
+  .quote-row button { padding: .45rem .7rem; }
+  .totals { background: var(--navy); color: #fff; border-radius: 10px; padding: .8rem; display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .8rem; font-size: .92rem; }
+  .totals b { color: var(--amber); }
+  .totals .wide { grid-column: 1 / -1; font-size: 1.1rem; }
+
+  #toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff;
+    padding: .7rem 1.1rem; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 50; max-width: 92vw; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--danger); }
+  #busy { position: fixed; inset: 0; background: rgba(243,245,249,.8); display: grid; place-items: center; z-index: 40; font-weight: 700; color: var(--navy); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- شاشة الدخول -->
+<section id="login">
+  <div class="login-box">
+    <h1>مدير الطباعة ثلاثية الأبعاد</h1>
+    <p>سجّل الدخول بحساب جوجل. بياناتك وصورك تُحفظ في مجلد خاص داخل درايف حسابك، والتطبيق لا يرى إلا الملفات التي ينشئها هو.</p>
+    <button class="btn-teal" id="loginBtn">دخول بحساب جوجل</button>
+    <div class="warn" id="cfgWarn" hidden>لم يتم ضبط CLIENT_ID بعد. افتح ملف index.html وضع معرّف OAuth في أول سطر من الكود.</div>
+  </div>
+</section>
+
+<!-- التطبيق -->
+<div id="app" hidden>
+  <header>
+    <div class="bar">
+      <h1><span id="shopName">ورشتي</span></h1>
+      <input id="search" type="search" placeholder="بحث بالاسم أو الخامة أو الملاحظات">
+      <button class="btn-amber" id="addBtn">+ ملف جديد</button>
+      <button class="btn-ghost" id="quoteBtn">عرض سعر</button>
+      <button class="btn-ghost" id="setBtn">الإعدادات</button>
+      <button class="btn-ghost" id="outBtn">خروج</button>
+    </div>
+  </header>
+  <main>
+    <div class="summary" id="summary"></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>لا توجد ملفات بعد. اضغط "ملف جديد" لإضافة أول مجسم.</div>
+  </main>
+</div>
+
+<!-- نافذة الملف -->
+<dialog id="fileDlg">
+  <form id="fileForm">
+    <h2 id="fileDlgTitle">ملف جديد</h2>
+    <label>اسم المجسم
+      <input name="name" required maxlength="120">
+    </label>
+    <label>رابط الملف على درايف
+      <input name="driveLink" type="url" placeholder="https://drive.google.com/..." dir="ltr">
+    </label>
+    <label>الصورة
+      <input name="image" type="file" accept="image/*">
+      <span class="hint">تُصغَّر تلقائياً وتُرفع إلى مجلد الصور في درايف.</span>
+    </label>
+    <img class="preview" id="preview" alt="" hidden>
+    <div class="row">
+      <label>العرض X (مم)<input name="x" type="number" min="0" step="any" dir="ltr"></label>
+      <label>العمق Y (مم)<input name="y" type="number" min="0" step="any" dir="ltr"></label>
+      <label>الارتفاع Z (مم)<input name="z" type="number" min="0" step="any" dir="ltr"></label>
+    </div>
+    <div class="row">
+      <label>الحجم (سم³)<input name="volume" type="number" min="0" step="any" dir="ltr"></label>
+      <label>وزن الخيط (غرام)<input name="grams" type="number" min="0" step="any" dir="ltr"></label>
+      <label>الخامة<input name="material" placeholder="PLA" maxlength="40"></label>
+    </div>
+    <div class="row">
+      <label>وقت الطباعة: ساعات<input name="hours" type="number" min="0" step="1" dir="ltr"></label>
+      <label>دقائق<input name="mins" type="number" min="0" max="59" step="1" dir="ltr"></label>
+      <label>السعر (<span id="curLabel"></span>)<input name="price" type="number" min="0" step="any" dir="ltr"></label>
+    </div>
+    <div class="calc-box" id="calcBox" hidden>
+      <div id="calcDetail"></div>
+      <div class="big" id="calcTotal"></div>
+      <button class="btn-amber" type="button" id="useSuggested">اعتماد السعر المقترح</button>
+    </div>
+    <label>ملاحظات
+      <textarea name="notes" rows="2" maxlength="500"></textarea>
+    </label>
+    <div class="dlg-actions">
+      <button class="btn-teal" type="submit" id="fileSave">حفظ</button>
+      <button class="btn-light" type="button" data-close>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- نافذة الإعدادات -->
+<dialog id="setDlg">
+  <form id="setForm">
+    <h2>الإعدادات</h2>
+    <label>اسم الورشة
+      <input name="shopName" maxlength="60">
+    </label>
+    <div class="row">
+      <label>اسم العملة<input name="currencyName" placeholder="ليرة تركية" maxlength="30"></label>
+      <label>رمز العملة<input name="currencySymbol" placeholder="₺" maxlength="8"></label>
+      <label>موضع الرمز
+        <select name="symbolPos">
+          <option value="after">بعد الرقم</option>
+          <option value="before">قبل الرقم</option>
+        </select>
+      </label>
+    </div>
+    <h3>حساب التكلفة</h3>
+    <div class="row">
+      <label>سعر كيلو الخيط<input name="filamentKgPrice" type="number" min="0" step="any" dir="ltr"></label>
+      <label>سعر الكيلوواط ساعة<input name="kwhPrice" type="number" min="0" step="any" dir="ltr"></label>
+      <label>استهلاك الطابعة (واط)<input name="printerWatts" type="number" min="0" step="any" dir="ltr"></label>
+    </div>
+    <div class="row">
+      <label>استهلاك الطابعة لكل ساعة<input name="machineRate" type="number" min="0" step="any" dir="ltr"></label>
+      <label>أجرة ثابتة لكل طبعة<input name="laborPerPrint" type="number" min="0" step="any" dir="ltr"></label>
+    </div>
+    <div class="row">
+      <label>نسبة الفشل والهدر %<input name="failurePct" type="number" min="0" step="any" dir="ltr"></label>
+      <label>هامش الربح %<input name="marginPct" type="number" min="0" step="any" dir="ltr"></label>
+    </div>
+    <span class="hint">"استهلاك الطابعة لكل ساعة" هو قسط قيمة الطابعة وصيانتها بعملتك (سعر الطابعة ÷ عمرها بالساعات). كل الأسعار بالعملة المحددة أعلاه.</span>
+    <div class="links">
+      <a id="sheetLink" target="_blank" rel="noopener">فتح ملف الشيت</a>
+      <a id="folderLink" target="_blank" rel="noopener">فتح مجلد التطبيق على درايف</a>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn-teal" type="submit" id="setSave">حفظ</button>
+      <button class="btn-light" type="button" data-close>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- نافذة عرض السعر -->
+<dialog id="quoteDlg">
+  <form id="quoteForm">
+    <h2>عرض سعر سريع</h2>
+    <span class="hint">اختر المجسمات والكميات. السعر المستخدم هو سعر الملف إن وُجد، وإلا السعر المقترح من الحاسبة.</span>
+    <div id="quoteRows" style="display:flex;flex-direction:column;gap:.5rem"></div>
+    <button class="btn-light" type="button" id="quoteAdd">+ إضافة بند</button>
+    <div class="totals" id="quoteTotals"></div>
+    <div class="dlg-actions">
+      <button class="btn-teal" type="button" id="quoteCopy">نسخ كنص</button>
+      <button class="btn-light" type="button" data-close>إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="busy" hidden>جاري التحميل...</div>
+<div id="toast"></div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+/* ============ الإعداد: ضع هنا معرّف OAuth من Google Cloud ============ */
+const CLIENT_ID = '353976384900-heubov5vgeufehvh022suoc8al8uv0b8.apps.googleusercontent.com';
+/* ===================================================================== */
+
+const SCOPE  = 'https://www.googleapis.com/auth/drive.file';
+const APP_KEY = 'print3d';
+const DRIVE  = 'https://www.googleapis.com/drive/v3';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+const ROOT_NAME = 'Print3D Manager';
+
+// مخطط قاعدة البيانات: كل تبويب وأعمدته. الدفعات القادمة تضيف تبويبات هنا.
+const SCHEMA = {
+  Files: ['id','name','driveLink','imageId','x','y','z','volume','grams','minutes','price','material','notes','createdAt'],
+  Settings: ['key','value']
+};
+const DEFAULT_SETTINGS = {
+  shopName: 'ورشتي', currencyName: 'دولار', currencySymbol: '$', symbolPos: 'before',
+  filamentKgPrice: '20', kwhPrice: '0.15', printerWatts: '150', machineRate: '0',
+  laborPerPrint: '0', failurePct: '5', marginPct: '50'
+};
+
+const state = {
+  token: null, exp: 0, tokenClient: null,
+  ids: null,                 // { root, images, sheet }
+  files: [], filesOnSheet: 0,
+  settings: { ...DEFAULT_SETTINGS }, settingsOnSheet: 0,
+  editingId: null, imgCache: new Map()
+};
+
+const $ = (id) => document.getElementById(id);
+
+/* ---------------- أدوات عامة ---------------- */
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 2500);
+}
+function busy(on, text) { $('busy').textContent = text || 'جاري التحميل...'; $('busy').hidden = !on; }
+function num(v) { const n = parseFloat(v); return isFinite(n) ? n : ''; }
+function fmtNum(n) { return n === '' || n == null ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function fmtMoney(n) {
+  if (n === '' || n == null) return '';
+  const s = state.settings, v = fmtNum(n), sym = s.currencySymbol || '';
+  return s.symbolPos === 'before' ? sym + ' ' + v : v + ' ' + sym;
+}
+function fmtTime(m) {
+  if (m === '' || m == null) return '';
+  const h = Math.floor(m / 60), r = Math.round(m % 60);
+  return (h ? h + ' س ' : '') + r + ' د';
+}
+function safeUrl(u) {
+  try { const x = new URL(u); return (x.protocol === 'https:' || x.protocol === 'http:') ? x.href : ''; }
+  catch (e) { return ''; }
+}
+/* ---------------- حاسبة التكلفة ---------------- */
+function S(k) { const n = parseFloat(state.settings[k]); return isFinite(n) && n > 0 ? n : 0; }
+// التكلفة = (خيط + كهرباء + استهلاك طابعة) × (1 + نسبة الفشل) + أجرة ثابتة، والمقترح = التكلفة × (1 + الهامش)
+function calcCost(grams, minutes) {
+  const g = Number(grams) || 0, h = (Number(minutes) || 0) / 60;
+  if (!g && !h) return null;
+  const filament = g / 1000 * S('filamentKgPrice');
+  const power = h * S('printerWatts') / 1000 * S('kwhPrice');
+  const machine = h * S('machineRate');
+  const cost = (filament + power + machine) * (1 + S('failurePct') / 100) + S('laborPerPrint');
+  return { filament, power, machine, cost, suggested: cost * (1 + S('marginPct') / 100) };
+}
+function unitPrice(f) {
+  if (f.price !== '' && f.price != null) return Number(f.price);
+  const c = calcCost(f.grams, f.minutes);
+  return c ? c.suggested : 0;
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+/* ---------------- تسجيل الدخول ---------------- */
+function showLogin(msg) {
+  state.token = null; state.exp = 0;
+  sessionStorage.removeItem('p3d_token');
+  $('app').hidden = true; $('login').hidden = false; busy(false);
+  if (msg) toast(msg, true);
+}
+function onToken(resp) {
+  if (!resp || resp.error || !resp.access_token) { toast('تعذّر تسجيل الدخول', true); return; }
+  state.token = resp.access_token;
+  state.exp = Date.now() + (Number(resp.expires_in || 3600) - 60) * 1000;
+  sessionStorage.setItem('p3d_token', JSON.stringify({ t: state.token, e: state.exp }));
+  start();
+}
+function login() {
+  if (CLIENT_ID.indexOf('PUT_YOUR_CLIENT_ID') === 0) { $('cfgWarn').hidden = false; return; }
+  if (!window.google || !google.accounts || !google.accounts.oauth2) { toast('خدمة جوجل لم تُحمَّل بعد، حاول بعد ثوانٍ', true); return; }
+  if (!state.tokenClient) {
+    state.tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID, scope: SCOPE, callback: onToken,
+      error_callback: () => toast('أُلغي تسجيل الدخول أو حُجبت النافذة المنبثقة', true)
+    });
+  }
+  state.tokenClient.requestAccessToken();
+}
+
+/* ---------------- طلبات جوجل ---------------- */
+async function apiRaw(url, opts) {
+  if (!state.token || Date.now() > state.exp) { showLogin('انتهت الجلسة، سجّل الدخول من جديد'); throw new Error('session'); }
+  opts = opts || {};
+  const headers = Object.assign({ Authorization: 'Bearer ' + state.token }, opts.headers || {});
+  const res = await fetch(url, Object.assign({}, opts, { headers }));
+  if (res.status === 401) { showLogin('انتهت الجلسة، سجّل الدخول من جديد'); throw new Error('session'); }
+  if (!res.ok) {
+    let m = 'خطأ ' + res.status;
+    try { const j = await res.json(); if (j.error && j.error.message) m = j.error.message; } catch (e) {}
+    throw new Error(m);
+  }
+  return res;
+}
+async function api(url, opts) {
+  const res = await apiRaw(url, opts);
+  return res.status === 204 ? null : res.json();
+}
+function jsonBody(method, body) {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+/* ---------------- درايف: المجلدات والصور ---------------- */
+async function findByRole(role) {
+  const q = "appProperties has { key='" + APP_KEY + "' and value='" + role + "' } and trashed=false";
+  const r = await api(DRIVE + '/files?q=' + encodeURIComponent(q) + '&fields=files(id)&orderBy=createdTime&pageSize=1');
+  return r.files && r.files[0] ? r.files[0].id : null;
+}
+async function createDriveItem(name, mimeType, role, parent) {
+  const body = { name, mimeType, appProperties: { [APP_KEY]: role } };
+  if (parent) body.parents = [parent];
+  const r = await api(DRIVE + '/files?fields=id', jsonBody('POST', body));
+  return r.id;
+}
+async function bootstrap() {
+  let [root, images, sheet] = await Promise.all([findByRole('root'), findByRole('images'), findByRole('db')]);
+  if (!root) root = await createDriveItem(ROOT_NAME, 'application/vnd.google-apps.folder', 'root');
+  if (!images) images = await createDriveItem('الصور', 'application/vnd.google-apps.folder', 'images', root);
+  let isNew = false;
+  if (!sheet) { sheet = await createDriveItem('قاعدة البيانات', 'application/vnd.google-apps.spreadsheet', 'db', root); isNew = true; }
+  state.ids = { root, images, sheet };
+  await ensureSheets(isNew);
+}
+async function ensureSheets(isNew) {
+  const id = state.ids.sheet;
+  const meta = await api(SHEETS + '/' + id + '?fields=sheets.properties(sheetId,title)');
+  const have = meta.sheets.map((s) => s.properties);
+  const reqs = [];
+  Object.keys(SCHEMA).forEach((t) => {
+    if (!have.some((h) => h.title === t)) reqs.push({ addSheet: { properties: { title: t } } });
+  });
+  if (isNew) have.filter((h) => !SCHEMA[h.title]).forEach((h) => reqs.push({ deleteSheet: { sheetId: h.sheetId } }));
+  if (reqs.length) await api(SHEETS + '/' + id + ':batchUpdate', jsonBody('POST', { requests: reqs }));
+  const data = Object.keys(SCHEMA).map((t) => ({ range: t + '!A1', values: [SCHEMA[t]] }));
+  await api(SHEETS + '/' + id + '/values:batchUpdate', jsonBody('POST', { valueInputOption: 'RAW', data }));
+}
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => b ? ok(b) : no(new Error('تعذّر تجهيز الصورة')), 'image/jpeg', 0.85));
+}
+async function uploadImage(blob, name) {
+  const fd = new FormData();
+  fd.append('metadata', new Blob([JSON.stringify({ name: name + '.jpg', parents: [state.ids.images], appProperties: { [APP_KEY]: 'image' } })], { type: 'application/json' }));
+  fd.append('file', blob);
+  const r = await api(UPLOAD + '/files?uploadType=multipart&fields=id', { method: 'POST', body: fd });
+  return r.id;
+}
+async function deleteDriveFile(id) {
+  if (!id) return;
+  try { await apiRaw(DRIVE + '/files/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { /* غير حرج */ }
+  const u = state.imgCache.get(id);
+  if (u) { URL.revokeObjectURL(u); state.imgCache.delete(id); }
+}
+async function imageUrl(id) {
+  if (state.imgCache.has(id)) return state.imgCache.get(id);
+  const res = await apiRaw(DRIVE + '/files/' + encodeURIComponent(id) + '?alt=media');
+  const u = URL.createObjectURL(await res.blob());
+  state.imgCache.set(id, u);
+  return u;
+}
+
+/* ---------------- الشيت: قراءة وكتابة ---------------- */
+async function loadData() {
+  const id = state.ids.sheet;
+  const url = SHEETS + '/' + id + '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE'
+    + '&ranges=' + encodeURIComponent('Files!A2:N') + '&ranges=' + encodeURIComponent('Settings!A2:B');
+  const r = await api(url);
+  const fRows = (r.valueRanges[0].values || []);
+  const sRows = (r.valueRanges[1].values || []);
+  state.filesOnSheet = fRows.length;
+  state.files = fRows.filter((row) => row[0] !== undefined && row[0] !== '').map((row) => {
+    const o = {};
+    SCHEMA.Files.forEach((k, i) => { o[k] = row[i] === undefined ? '' : row[i]; });
+    return o;
+  });
+  state.settingsOnSheet = sRows.length;
+  state.settings = { ...DEFAULT_SETTINGS };
+  sRows.forEach((row) => { if (row[0] in DEFAULT_SETTINGS) state.settings[row[0]] = String(row[1] === undefined ? '' : row[1]); });
+}
+// يكتب كل الصفوف من A2، ويضيف صفوفاً فارغة لمسح ما تبقى من صفوف قديمة بعد الحذف.
+async function writeTab(tab, rows, previousCount) {
+  const width = SCHEMA[tab].length;
+  const out = rows.slice();
+  for (let i = rows.length; i < previousCount; i++) out.push(new Array(width).fill(''));
+  if (!out.length) return 0;
+  await api(SHEETS + '/' + state.ids.sheet + '/values/' + encodeURIComponent(tab + '!A2') + '?valueInputOption=RAW',
+    jsonBody('PUT', { values: out }));
+  return rows.length;
+}
+async function saveFiles() {
+  const rows = state.files.map((f) => SCHEMA.Files.map((k) => (f[k] === undefined || f[k] === null) ? '' : f[k]));
+  state.filesOnSheet = await writeTab('Files', rows, state.filesOnSheet);
+}
+async function saveSettings() {
+  const rows = Object.keys(DEFAULT_SETTINGS).map((k) => [k, state.settings[k]]);
+  state.settingsOnSheet = await writeTab('Settings', rows, state.settingsOnSheet);
+}
+
+/* ---------------- العرض ---------------- */
+const lazy = new IntersectionObserver((entries) => {
+  entries.forEach((en) => {
+    if (!en.isIntersecting) return;
+    lazy.unobserve(en.target);
+    const box = en.target, id = box.dataset.img;
+    imageUrl(id).then((u) => {
+      const img = document.createElement('img');
+      img.src = u; img.alt = '';
+      box.textContent = ''; box.appendChild(img);
+    }).catch(() => { box.textContent = 'تعذّر تحميل الصورة'; });
+  });
+}, { rootMargin: '200px' });
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function spec(label, value) {
+  const d = el('div');
+  d.appendChild(document.createTextNode(label + ': '));
+  d.appendChild(el('b', '', value));
+  return d;
+}
+function render() {
+  $('shopName').textContent = state.settings.shopName || 'ورشتي';
+  document.title = (state.settings.shopName || 'ورشتي') + ' | الطباعة ثلاثية الأبعاد';
+  const q = $('search').value.trim().toLowerCase();
+  const list = state.files.filter((f) => !q || [f.name, f.material, f.notes].some((v) => String(v || '').toLowerCase().includes(q)));
+  const grid = $('grid');
+  grid.textContent = '';
+  list.forEach((f) => {
+    const card = el('div', 'card');
+    const thumb = el('div', 'thumb', f.imageId ? '...' : 'بدون صورة');
+    if (f.imageId) { thumb.dataset.img = f.imageId; lazy.observe(thumb); }
+    card.appendChild(thumb);
+
+    const body = el('div', 'card-body');
+    body.appendChild(el('div', 'card-title', String(f.name)));
+    const specs = el('div', 'specs');
+    if (f.x !== '' || f.y !== '' || f.z !== '') {
+      const d = spec('المقاس', [f.x, f.y, f.z].map((v) => v === '' ? '?' : fmtNum(v)).join(' × ') + ' مم');
+      d.style.gridColumn = '1 / -1';
+      specs.appendChild(d);
+    }
+    if (f.volume !== '') specs.appendChild(spec('الحجم', fmtNum(f.volume) + ' سم³'));
+    if (f.grams !== '') specs.appendChild(spec('الخيط', fmtNum(f.grams) + ' غ'));
+    if (f.minutes !== '') specs.appendChild(spec('الوقت', fmtTime(Number(f.minutes))));
+    if (f.material !== '') specs.appendChild(spec('الخامة', String(f.material)));
+    body.appendChild(specs);
+    if (f.price !== '') body.appendChild(el('div', 'price', fmtMoney(f.price)));
+    const c = calcCost(f.grams, f.minutes);
+    if (c) {
+      const line = el('div', 'cost-line');
+      line.appendChild(document.createTextNode('التكلفة: '));
+      line.appendChild(el('b', '', fmtMoney(c.cost)));
+      if (f.price !== '') {
+        const profit = Number(f.price) - c.cost;
+        line.appendChild(document.createTextNode(' · الربح: '));
+        line.appendChild(el('span', profit < 0 ? 'neg' : 'pos', fmtMoney(profit)));
+      } else {
+        line.appendChild(document.createTextNode(' · المقترح: '));
+        line.appendChild(el('b', '', fmtMoney(c.suggested)));
+      }
+      body.appendChild(line);
+    }
+    if (f.notes !== '') body.appendChild(el('div', 'notes', String(f.notes)));
+
+    const act = el('div', 'card-actions');
+    const link = safeUrl(String(f.driveLink || ''));
+    if (link) {
+      const a = el('a', 'btn-teal', 'فتح الملف');
+      a.href = link; a.target = '_blank'; a.rel = 'noopener';
+      act.appendChild(a);
+    }
+    const eb = el('button', 'btn-light', 'تعديل'); eb.type = 'button'; eb.onclick = () => openFileDlg(f.id);
+    const db = el('button', 'btn-danger', 'حذف'); db.type = 'button'; db.onclick = () => removeFile(f.id);
+    act.appendChild(eb); act.appendChild(db);
+    body.appendChild(act);
+    card.appendChild(body);
+    grid.appendChild(card);
+  });
+  $('empty').hidden = state.files.length > 0;
+  $('summary').textContent = state.files.length
+    ? (q ? list.length + ' من ' + state.files.length + ' ملف' : state.files.length + ' ملف')
+    : '';
+}
+
+/* ---------------- نافذة الملف ---------------- */
+function openFileDlg(id) {
+  const form = $('fileForm');
+  form.reset();
+  state.editingId = id || null;
+  const f = id ? state.files.find((x) => x.id === id) : null;
+  $('fileDlgTitle').textContent = f ? 'تعديل الملف' : 'ملف جديد';
+  $('curLabel').textContent = state.settings.currencySymbol || state.settings.currencyName || '';
+  const pv = $('preview');
+  pv.hidden = true; pv.removeAttribute('src');
+  if (f) {
+    ['name', 'driveLink', 'x', 'y', 'z', 'volume', 'grams', 'price', 'material', 'notes'].forEach((k) => { form.elements[k].value = f[k]; });
+    if (f.minutes !== '') {
+      form.elements.hours.value = Math.floor(f.minutes / 60);
+      form.elements.mins.value = Math.round(f.minutes % 60);
+    }
+    if (f.imageId) imageUrl(f.imageId).then((u) => { if (state.editingId === id) { pv.src = u; pv.hidden = false; } }).catch(() => {});
+  }
+  updateCalcBox();
+  $('fileDlg').showModal();
+}
+function formMinutes() {
+  const v = $('fileForm').elements, h = num(v.hours.value), m = num(v.mins.value);
+  return (h === '' && m === '') ? '' : (Number(h || 0) * 60 + Number(m || 0));
+}
+function updateCalcBox() {
+  const v = $('fileForm').elements;
+  const c = calcCost(num(v.grams.value), formMinutes());
+  $('calcBox').hidden = !c;
+  if (!c) return;
+  $('calcDetail').textContent = 'خيط ' + fmtMoney(c.filament) + ' · كهرباء ' + fmtMoney(c.power) + ' · طابعة ' + fmtMoney(c.machine);
+  $('calcTotal').textContent = 'التكلفة ' + fmtMoney(c.cost) + ' ← السعر المقترح ' + fmtMoney(c.suggested);
+  $('useSuggested').dataset.v = (Math.round(c.suggested * 100) / 100).toString();
+}
+['grams', 'hours', 'mins'].forEach((k) => $('fileForm').elements[k].addEventListener('input', updateCalcBox));
+$('useSuggested').onclick = () => { $('fileForm').elements.price.value = $('useSuggested').dataset.v; };
+$('fileForm').elements.image.addEventListener('change', (e) => {
+  const file = e.target.files[0], pv = $('preview');
+  if (!file) return;
+  pv.src = URL.createObjectURL(file); pv.hidden = false;
+});
+$('fileForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target, v = form.elements, btn = $('fileSave');
+  const link = v.driveLink.value.trim();
+  if (link && !safeUrl(link)) { toast('رابط الملف غير صالح', true); return; }
+  btn.disabled = true; btn.textContent = 'جاري الحفظ...';
+  try {
+    const existing = state.editingId ? state.files.find((x) => x.id === state.editingId) : null;
+    const rec = {
+      id: existing ? existing.id : uid(),
+      name: v.name.value.trim(),
+      driveLink: link,
+      imageId: existing ? existing.imageId : '',
+      x: num(v.x.value), y: num(v.y.value), z: num(v.z.value),
+      volume: num(v.volume.value), grams: num(v.grams.value),
+      minutes: formMinutes(),
+      price: num(v.price.value),
+      material: v.material.value.trim(),
+      notes: v.notes.value.trim(),
+      createdAt: existing ? existing.createdAt : new Date().toISOString()
+    };
+    const picked = v.image.files[0];
+    let oldImage = '';
+    if (picked) {
+      const blob = await shrinkImage(picked);
+      oldImage = rec.imageId;
+      rec.imageId = await uploadImage(blob, rec.name || rec.id);
+    }
+    if (existing) Object.assign(existing, rec); else state.files.unshift(rec);
+    await saveFiles();
+    if (oldImage) deleteDriveFile(oldImage);
+    $('fileDlg').close();
+    render();
+    toast('تم الحفظ');
+  } catch (err) {
+    if (err.message !== 'session') { toast('فشل الحفظ: ' + err.message, true); reload(); }
+  } finally {
+    btn.disabled = false; btn.textContent = 'حفظ';
+  }
+});
+async function removeFile(id) {
+  const f = state.files.find((x) => x.id === id);
+  if (!f) return;
+  if (!confirm('حذف "' + f.name + '" من القائمة؟ ملف المجسم نفسه على درايف لا يُحذف.')) return;
+  busy(true, 'جاري الحذف...');
+  try {
+    state.files = state.files.filter((x) => x.id !== id);
+    await saveFiles();
+    deleteDriveFile(f.imageId);
+    render();
+    toast('تم الحذف');
+  } catch (err) {
+    if (err.message !== 'session') { toast('فشل الحذف: ' + err.message, true); reload(); }
+  } finally { busy(false); }
+}
+
+/* ---------------- نافذة الإعدادات ---------------- */
+function openSetDlg() {
+  const v = $('setForm').elements;
+  Object.keys(DEFAULT_SETTINGS).forEach((k) => { v[k].value = state.settings[k]; });
+  $('sheetLink').href = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(state.ids.sheet);
+  $('folderLink').href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(state.ids.root);
+  $('setDlg').showModal();
+}
+$('setForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = e.target.elements, btn = $('setSave');
+  btn.disabled = true;
+  try {
+    Object.keys(DEFAULT_SETTINGS).forEach((k) => { state.settings[k] = v[k].value.trim(); });
+    await saveSettings();
+    $('setDlg').close();
+    render();
+    toast('تم حفظ الإعدادات');
+  } catch (err) {
+    if (err.message !== 'session') toast('فشل الحفظ: ' + err.message, true);
+  } finally { btn.disabled = false; }
+});
+
+/* ---------------- عرض سعر سريع ---------------- */
+function addQuoteRow() {
+  const row = el('div', 'quote-row');
+  const sel = document.createElement('select');
+  state.files.forEach((f) => { const o = el('option', '', String(f.name)); o.value = f.id; sel.appendChild(o); });
+  const qty = document.createElement('input');
+  qty.type = 'number'; qty.min = '1'; qty.step = '1'; qty.value = '1'; qty.dir = 'ltr';
+  const rm = el('button', 'btn-danger', '×'); rm.type = 'button';
+  rm.onclick = () => { row.remove(); updateQuote(); };
+  sel.onchange = updateQuote; qty.oninput = updateQuote;
+  row.appendChild(sel); row.appendChild(qty); row.appendChild(rm);
+  $('quoteRows').appendChild(row);
+  updateQuote();
+}
+function quoteItems() {
+  return Array.from($('quoteRows').children).map((row) => {
+    const f = state.files.find((x) => x.id === row.querySelector('select').value);
+    const q = Math.max(1, parseInt(row.querySelector('input').value, 10) || 1);
+    return f ? { f, q } : null;
+  }).filter(Boolean);
+}
+function quoteSums() {
+  const t = { grams: 0, minutes: 0, cost: 0, price: 0 };
+  quoteItems().forEach(({ f, q }) => {
+    const c = calcCost(f.grams, f.minutes);
+    t.grams += (Number(f.grams) || 0) * q;
+    t.minutes += (Number(f.minutes) || 0) * q;
+    t.cost += (c ? c.cost : 0) * q;
+    t.price += unitPrice(f) * q;
+  });
+  return t;
+}
+function updateQuote() {
+  const t = quoteSums(), box = $('quoteTotals');
+  box.textContent = '';
+  const add = (label, value, cls) => {
+    const d = el('div', cls || '');
+    d.appendChild(document.createTextNode(label + ': '));
+    d.appendChild(el('b', '', value));
+    box.appendChild(d);
+  };
+  add('الخيط', fmtNum(t.grams) + ' غ');
+  add('وقت الطباعة', fmtTime(t.minutes));
+  add('التكلفة', fmtMoney(t.cost));
+  add('الربح', fmtMoney(t.price - t.cost));
+  add('الإجمالي للزبون', fmtMoney(t.price), 'wide');
+}
+function openQuoteDlg() {
+  if (!state.files.length) { toast('أضف ملفاً واحداً على الأقل أولاً', true); return; }
+  $('quoteRows').textContent = '';
+  addQuoteRow();
+  $('quoteDlg').showModal();
+}
+$('quoteAdd').onclick = addQuoteRow;
+$('quoteCopy').onclick = () => {
+  const lines = quoteItems().map(({ f, q }) => f.name + ' × ' + q + ' = ' + fmtMoney(unitPrice(f) * q));
+  lines.push('الإجمالي: ' + fmtMoney(quoteSums().price));
+  const text = (state.settings.shopName || '') + '\n' + lines.join('\n');
+  navigator.clipboard.writeText(text).then(() => toast('تم النسخ'), () => toast('تعذّر النسخ', true));
+};
+$('quoteForm').addEventListener('submit', (e) => e.preventDefault());
+
+/* ---------------- التشغيل ---------------- */
+async function reload() {
+  try { await loadData(); render(); } catch (e) { /* عولج في api */ }
+}
+async function start() {
+  $('login').hidden = true;
+  busy(true, 'جاري تجهيز مجلدك على درايف...');
+  try {
+    await bootstrap();
+    await loadData();
+    $('app').hidden = false;
+    render();
+  } catch (err) {
+    if (err.message !== 'session') showLogin('تعذّر الاتصال بدرايف: ' + err.message);
+  } finally { busy(false); }
+}
+$('loginBtn').onclick = login;
+$('addBtn').onclick = () => openFileDlg(null);
+$('setBtn').onclick = openSetDlg;
+$('quoteBtn').onclick = openQuoteDlg;
+$('outBtn').onclick = () => { state.imgCache.forEach((u) => URL.revokeObjectURL(u)); state.imgCache.clear(); showLogin(); };
+$('search').addEventListener('input', render);
+document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
+
+(function init() {
+  if (CLIENT_ID.indexOf('PUT_YOUR_CLIENT_ID') === 0) $('cfgWarn').hidden = false;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('p3d_token') || 'null');
+    if (saved && saved.t && saved.e > Date.now()) { state.token = saved.t; state.exp = saved.e; start(); }
+  } catch (e) { /* تجاهل */ }
+})();
+</script>
+</body>
+</html>
