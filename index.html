@@ -105,6 +105,31 @@
   .stock { font-size: .86rem; color: var(--muted); }
   .stock .neg { color: var(--danger); font-weight: 700; }
 
+  .bill-row { display: grid; grid-template-columns: 1fr 64px 96px auto; gap: .4rem; align-items: center; }
+  .bill-row button { padding: .45rem .7rem; }
+  .bill-rows { display: flex; flex-direction: column; gap: .45rem; }
+  .bill-head { display: grid; grid-template-columns: 1fr 64px 96px 38px; gap: .4rem; font-size: .8rem; color: var(--muted); font-weight: 600; }
+  .tag { border-radius: 999px; padding: .1rem .6rem; font-size: .8rem; font-weight: 700; }
+  .tag.paid { background: #e2f4f1; color: var(--teal-2); }
+  .tag.unpaid { background: #fff3d6; color: #8a6100; }
+  #printArea { display: none; }
+  @media (max-width: 600px) { .bar button { padding: .45rem .7rem; font-size: .9rem; } }
+  @media print {
+    body { background: #fff; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; padding: 8mm; color: #000; font-size: 12pt; }
+    #printArea h1 { margin: 0; font-size: 20pt; color: var(--navy); }
+    #printArea .p-top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--navy); padding-bottom: 4mm; margin-bottom: 5mm; }
+    #printArea .p-meta { text-align: left; line-height: 1.8; }
+    #printArea table { width: 100%; border-collapse: collapse; margin: 5mm 0; }
+    #printArea th { background: var(--navy); color: #fff; padding: 2mm 3mm; text-align: right; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #printArea td { padding: 2mm 3mm; border-bottom: 1px solid #ccc; }
+    #printArea .p-sum { width: 60mm; margin-right: auto; line-height: 2; }
+    #printArea .p-sum div { display: flex; justify-content: space-between; }
+    #printArea .p-sum .grand { font-weight: 700; font-size: 14pt; border-top: 2px solid var(--navy); }
+    #printArea .p-notes { margin-top: 6mm; color: #444; }
+  }
+
   #toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff;
     padding: .7rem 1.1rem; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 50; max-width: 92vw; }
   #toast.show { opacity: 1; }
@@ -134,6 +159,7 @@
       <button class="btn-amber" id="addBtn">+ ملف جديد</button>
       <button class="btn-ghost" id="invBtn">المخزون</button>
       <button class="btn-ghost" id="quoteBtn">عرض سعر</button>
+      <button class="btn-ghost" id="billsBtn">الفواتير</button>
       <button class="btn-ghost" id="setBtn">الإعدادات</button>
       <button class="btn-ghost" id="outBtn">خروج</button>
     </div>
@@ -208,6 +234,10 @@
     <label>اسم الورشة
       <input name="shopName" maxlength="60">
     </label>
+    <div class="row">
+      <label>هاتف الورشة (يظهر في الفاتورة)<input name="shopPhone" maxlength="30" dir="ltr"></label>
+      <label>العنوان (يظهر في الفاتورة)<input name="shopAddress" maxlength="120"></label>
+    </div>
     <div class="row">
       <label>اسم العملة<input name="currencyName" placeholder="ليرة تركية" maxlength="30"></label>
       <label>رمز العملة<input name="currencySymbol" placeholder="₺" maxlength="8"></label>
@@ -308,6 +338,57 @@
   </form>
 </dialog>
 
+<!-- نافذة قائمة الفواتير -->
+<dialog id="billsDlg">
+  <form id="billsForm">
+    <h2>الفواتير</h2>
+    <div class="add-row">
+      <input id="billSearch" type="search" placeholder="بحث برقم الفاتورة أو اسم الزبون">
+      <button class="btn-amber" type="button" id="billNew">+ فاتورة جديدة</button>
+    </div>
+    <div class="inv-list" id="billList"></div>
+    <div class="totals" id="billStats"></div>
+    <div class="dlg-actions">
+      <button class="btn-light" type="button" data-close>إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- نافذة تحرير الفاتورة -->
+<dialog id="billDlg">
+  <form id="billForm">
+    <h2 id="billTitle">فاتورة جديدة</h2>
+    <div class="row">
+      <label>الزبون<input name="customer" list="custList" required maxlength="80" autocomplete="off"></label>
+      <label>الهاتف<input name="phone" maxlength="30" dir="ltr"></label>
+      <label>التاريخ<input name="date" type="date" required dir="ltr"></label>
+    </div>
+    <datalist id="custList"></datalist>
+    <datalist id="fileNames"></datalist>
+    <div class="bill-head"><span>البند</span><span>الكمية</span><span>سعر الوحدة</span><span></span></div>
+    <div class="bill-rows" id="billRows"></div>
+    <button class="btn-light" type="button" id="billAddRow">+ إضافة بند</button>
+    <div class="row">
+      <label>الخصم<input name="discount" type="number" min="0" step="any" dir="ltr"></label>
+      <label>الحالة
+        <select name="status">
+          <option value="unpaid">غير مدفوعة</option>
+          <option value="paid">مدفوعة</option>
+        </select>
+      </label>
+    </div>
+    <label>ملاحظات
+      <textarea name="notes" rows="2" maxlength="500"></textarea>
+    </label>
+    <div class="totals" id="billTotals"></div>
+    <div class="dlg-actions">
+      <button class="btn-teal" type="submit" id="billSave">حفظ</button>
+      <button class="btn-amber" type="submit" id="billSavePrint">حفظ وطباعة</button>
+      <button class="btn-light" type="button" data-close>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- نافذة عرض السعر -->
 <dialog id="quoteDlg">
   <form id="quoteForm">
@@ -318,11 +399,13 @@
     <div class="totals" id="quoteTotals"></div>
     <div class="dlg-actions">
       <button class="btn-teal" type="button" id="quoteCopy">نسخ كنص</button>
+      <button class="btn-amber" type="button" id="quoteToBill">تحويل إلى فاتورة</button>
       <button class="btn-light" type="button" data-close>إغلاق</button>
     </div>
   </form>
 </dialog>
 
+<div id="printArea"></div>
 <div id="busy" hidden>جاري التحميل...</div>
 <div id="toast"></div>
 
@@ -345,7 +428,9 @@ const SCHEMA = {
   Settings: ['key','value'],
   Materials: ['name'],
   Printers: ['id','brand','model','watts','machineRate'],
-  Spools: ['id','material','color','brand','gramsTotal','gramsLeft','kgPrice','createdAt']
+  Spools: ['id','material','color','brand','gramsTotal','gramsLeft','kgPrice','createdAt'],
+  Customers: ['id','name','phone','createdAt'],
+  Invoices: ['id','number','date','customerId','customerName','customerPhone','items','discount','total','status','notes','createdAt']
 };
 const DEFAULT_MATERIALS = ['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU'];
 // قائمة اقتراحات فقط؛ المستخدم يقدر يكتب أي شركة أو موديل.
@@ -360,7 +445,7 @@ const PRINTER_CATALOG = {
   'Sovol': ['SV06', 'SV08']
 };
 const DEFAULT_SETTINGS = {
-  shopName: 'ورشتي', currencyName: 'دولار', currencySymbol: '$', symbolPos: 'before',
+  shopName: 'ورشتي', shopPhone: '', shopAddress: '', currencyName: 'دولار', currencySymbol: '$', symbolPos: 'before',
   filamentKgPrice: '20', kwhPrice: '0.15', printerWatts: '150', machineRate: '0',
   laborPerPrint: '0', failurePct: '5', marginPct: '50'
 };
@@ -373,6 +458,8 @@ const state = {
   materials: [], materialsOnSheet: 0,
   printers: [], printersOnSheet: 0,
   spools: [], spoolsOnSheet: 0, editingSpool: null, printingFile: null,
+  customers: [], customersOnSheet: 0,
+  invoices: [], invoicesOnSheet: 0, editingBill: null,
   editingId: null, imgCache: new Map()
 };
 
@@ -390,10 +477,14 @@ function toast(msg, isErr) {
 function busy(on, text) { $('busy').textContent = text || 'جاري التحميل...'; $('busy').hidden = !on; }
 function num(v) { const n = parseFloat(v); return isFinite(n) ? n : ''; }
 function fmtNum(n) { return n === '' || n == null ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+// يعزل نصاً لاتينياً/رقمياً (هاتف، تاريخ، رقم فاتورة) حتى لا ينقلب ترتيبه داخل النص العربي
+function ltr(s) { return '\u2066' + s + '\u2069'; }
 function fmtMoney(n) {
   if (n === '' || n == null) return '';
   const s = state.settings, v = fmtNum(n), sym = s.currencySymbol || '';
-  return s.symbolPos === 'before' ? sym + ' ' + v : v + ' ' + sym;
+  const out = (s.symbolPos === 'before' ? sym + ' ' + v : v + ' ' + sym).trim();
+  // رمز لاتيني مثل $ أو TL يُعزل ليبقى في موضعه؛ رمز عربي مثل ل.س يُترك لاتجاه النص الطبيعي
+  return /[\u0600-\u06FF]/.test(sym) ? out : ltr(out);
 }
 function fmtTime(m) {
   if (m === '' || m == null) return '';
@@ -608,7 +699,9 @@ async function imageUrl(id) {
 async function loadData() {
   const id = state.ids.sheet;
   const ranges = ['Files!A2:' + String.fromCharCode(64 + SCHEMA.Files.length), 'Settings!A2:B', 'Materials!A2:A', 'Printers!A2:E',
-    'Spools!A2:' + String.fromCharCode(64 + SCHEMA.Spools.length)];
+    'Spools!A2:' + String.fromCharCode(64 + SCHEMA.Spools.length),
+    'Customers!A2:' + String.fromCharCode(64 + SCHEMA.Customers.length),
+    'Invoices!A2:' + String.fromCharCode(64 + SCHEMA.Invoices.length)];
   const url = SHEETS + '/' + id + '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE'
     + ranges.map((r) => '&ranges=' + encodeURIComponent(r)).join('');
   const r = await api(url);
@@ -629,6 +722,14 @@ async function loadData() {
   state.printers = toObjects(rowsOf(3), SCHEMA.Printers);
   state.spoolsOnSheet = rowsOf(4).length;
   state.spools = toObjects(rowsOf(4), SCHEMA.Spools);
+  state.customersOnSheet = rowsOf(5).length;
+  state.customers = toObjects(rowsOf(5), SCHEMA.Customers);
+  state.invoicesOnSheet = rowsOf(6).length;
+  state.invoices = toObjects(rowsOf(6), SCHEMA.Invoices).map((inv) => {
+    let items = [];
+    try { const parsed = JSON.parse(inv.items || '[]'); if (Array.isArray(parsed)) items = parsed; } catch (e) { /* خلية تالفة: فاتورة بدون بنود */ }
+    return Object.assign(inv, { items });
+  });
 }
 // يكتب كل الصفوف من A2، ويضيف صفوفاً فارغة لمسح ما تبقى من صفوف قديمة بعد الحذف.
 async function writeTab(tab, rows, previousCount) {
@@ -652,6 +753,17 @@ async function saveLists() {
 async function saveSpools() {
   const rows = state.spools.map((s) => SCHEMA.Spools.map((k) => (s[k] === undefined || s[k] === null) ? '' : s[k]));
   state.spoolsOnSheet = await writeTab('Spools', rows, state.spoolsOnSheet);
+}
+async function saveCustomers() {
+  const rows = state.customers.map((c) => SCHEMA.Customers.map((k) => (c[k] === undefined || c[k] === null) ? '' : c[k]));
+  state.customersOnSheet = await writeTab('Customers', rows, state.customersOnSheet);
+}
+async function saveInvoices() {
+  const rows = state.invoices.map((inv) => SCHEMA.Invoices.map((k) => {
+    if (k === 'items') return JSON.stringify(inv.items || []);
+    return (inv[k] === undefined || inv[k] === null) ? '' : inv[k];
+  }));
+  state.invoicesOnSheet = await writeTab('Invoices', rows, state.invoicesOnSheet);
 }
 function spoolName(s) {
   const base = [s.material, s.color].map((x) => String(x || '').trim()).filter(Boolean).join(' ') || 'بكرة';
@@ -1215,6 +1327,221 @@ $('quoteCopy').onclick = () => {
 };
 $('quoteForm').addEventListener('submit', (e) => e.preventDefault());
 
+/* ---------------- الفواتير ---------------- */
+function billNo(n) { return ltr('#' + String(n).padStart(4, '0')); }
+function today() { return new Date().toLocaleDateString('en-CA'); } // YYYY-MM-DD بالتوقيت المحلي
+function itemsSum(items) { return items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0); }
+function renderBills() {
+  const q = $('billSearch').value.trim().toLowerCase();
+  const list = $('billList');
+  list.textContent = '';
+  const all = state.invoices.slice().sort((a, b) => Number(b.number) - Number(a.number));
+  const shown = all.filter((inv) => !q || ('#' + String(inv.number).padStart(4, '0')).includes(q) || String(inv.number).includes(q) || String(inv.customerName || '').toLowerCase().includes(q));
+  if (!shown.length) list.appendChild(el('span', 'hint', all.length ? 'لا توجد نتائج.' : 'لا توجد فواتير بعد.'));
+  shown.forEach((inv) => {
+    const row = el('div', 'spool');
+    const head = el('div', 'spool-head');
+    head.appendChild(el('b', '', billNo(inv.number) + ' · ' + String(inv.customerName || '')));
+    head.appendChild(el('b', '', fmtMoney(inv.total)));
+    const foot = el('div', 'spool-foot');
+    const info = el('span', 'hint', ltr(String(inv.date || '')) + ' ');
+    info.appendChild(el('span', 'tag ' + (inv.status === 'paid' ? 'paid' : 'unpaid'), inv.status === 'paid' ? 'مدفوعة' : 'غير مدفوعة'));
+    foot.appendChild(info);
+    const btns = el('span');
+    const mk = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; btns.appendChild(b); btns.appendChild(document.createTextNode(' ')); };
+    mk('btn-teal', 'طباعة', () => printBill(inv));
+    mk('btn-light', inv.status === 'paid' ? 'إلغاء الدفع' : 'تم الدفع', () => togglePaid(inv.id));
+    mk('btn-light', 'تعديل', () => openBillDlg(inv.id));
+    mk('btn-danger', 'حذف', () => removeBill(inv.id));
+    foot.appendChild(btns);
+    row.appendChild(head); row.appendChild(foot);
+    list.appendChild(row);
+  });
+  const stats = $('billStats');
+  stats.textContent = '';
+  const add = (label, value, cls) => { const d = el('div', cls || ''); d.appendChild(document.createTextNode(label + ': ')); d.appendChild(el('b', '', value)); stats.appendChild(d); };
+  const sum = (arr) => arr.reduce((s, inv) => s + (Number(inv.total) || 0), 0);
+  add('عدد الفواتير', fmtNum(all.length));
+  add('غير المدفوع', fmtMoney(sum(all.filter((inv) => inv.status !== 'paid'))));
+  add('إجمالي المبيعات', fmtMoney(sum(all)), 'wide');
+}
+function openBillsDlg() { $('billSearch').value = ''; renderBills(); $('billsDlg').showModal(); }
+
+function addBillRow(item) {
+  const row = el('div', 'bill-row');
+  const name = document.createElement('input');
+  name.placeholder = 'اختر مجسماً أو اكتب بنداً'; name.setAttribute('list', 'fileNames'); name.maxLength = 120; name.autocomplete = 'off';
+  const qty = document.createElement('input');
+  qty.type = 'number'; qty.min = '1'; qty.step = '1'; qty.dir = 'ltr';
+  const price = document.createElement('input');
+  price.type = 'number'; price.min = '0'; price.step = 'any'; price.dir = 'ltr';
+  name.value = item ? String(item.name || '') : '';
+  qty.value = item ? item.qty : '1';
+  price.value = item ? item.price : '';
+  // اختيار اسم مجسم موجود يعبّئ سعره (سعر الملف أو المقترح) إن كانت خانة السعر فارغة
+  name.addEventListener('change', () => {
+    const f = state.files.find((x) => String(x.name) === name.value.trim());
+    if (f && price.value === '') price.value = Math.round(unitPrice(f) * 100) / 100;
+    updateBillTotals();
+  });
+  qty.oninput = updateBillTotals; price.oninput = updateBillTotals;
+  const rm = el('button', 'btn-danger', '×'); rm.type = 'button';
+  rm.onclick = () => { row.remove(); updateBillTotals(); };
+  row.appendChild(name); row.appendChild(qty); row.appendChild(price); row.appendChild(rm);
+  $('billRows').appendChild(row);
+}
+function billItems() {
+  return Array.from($('billRows').children).map((row) => {
+    const i = row.querySelectorAll('input');
+    return { name: i[0].value.trim(), qty: Math.max(1, parseInt(i[1].value, 10) || 1), price: num(i[2].value) === '' ? 0 : num(i[2].value) };
+  }).filter((it) => it.name !== '');
+}
+function billTotals() {
+  const subtotal = itemsSum(billItems());
+  const discount = Math.min(subtotal, num($('billForm').elements.discount.value) || 0);
+  return { subtotal, discount, total: Math.round((subtotal - discount) * 100) / 100 };
+}
+function updateBillTotals() {
+  const t = billTotals(), box = $('billTotals');
+  box.textContent = '';
+  const add = (label, value, cls) => { const d = el('div', cls || ''); d.appendChild(document.createTextNode(label + ': ')); d.appendChild(el('b', '', value)); box.appendChild(d); };
+  add('المجموع', fmtMoney(t.subtotal));
+  add('الخصم', fmtMoney(t.discount));
+  add('الإجمالي', fmtMoney(t.total), 'wide');
+}
+function openBillDlg(id, presetItems) {
+  const form = $('billForm'), v = form.elements;
+  form.reset();
+  const inv = id ? state.invoices.find((x) => x.id === id) : null;
+  state.editingBill = inv ? inv.id : null;
+  $('billTitle').textContent = inv ? 'تعديل الفاتورة ' + billNo(inv.number) : 'فاتورة جديدة';
+  const fill = (dl, values) => { dl.textContent = ''; values.forEach((x) => { const o = document.createElement('option'); o.value = x; dl.appendChild(o); }); };
+  fill($('custList'), state.customers.map((c) => String(c.name)));
+  fill($('fileNames'), state.files.map((f) => String(f.name)));
+  $('billRows').textContent = '';
+  if (inv) {
+    v.customer.value = inv.customerName; v.phone.value = inv.customerPhone; v.date.value = inv.date;
+    v.discount.value = inv.discount; v.status.value = inv.status === 'paid' ? 'paid' : 'unpaid'; v.notes.value = inv.notes;
+    inv.items.forEach(addBillRow);
+  } else {
+    v.date.value = today();
+    (presetItems && presetItems.length ? presetItems : [null]).forEach(addBillRow);
+  }
+  updateBillTotals();
+  $('billDlg').showModal();
+}
+$('billForm').elements.customer.addEventListener('change', () => {
+  const v = $('billForm').elements;
+  const c = state.customers.find((x) => String(x.name).trim().toLowerCase() === v.customer.value.trim().toLowerCase());
+  if (c && v.phone.value === '') v.phone.value = c.phone;
+});
+$('billForm').elements.discount.addEventListener('input', updateBillTotals);
+$('billAddRow').onclick = () => addBillRow(null);
+$('billNew').onclick = () => openBillDlg(null);
+$('billSearch').addEventListener('input', renderBills);
+$('billsForm').addEventListener('submit', (e) => e.preventDefault());
+$('billForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = e.target.elements, items = billItems();
+  const wantPrint = e.submitter && e.submitter.id === 'billSavePrint';
+  const custName = v.customer.value.trim();
+  if (!custName) { toast('اكتب اسم الزبون', true); return; }
+  if (!items.length) { toast('أضف بنداً واحداً على الأقل', true); return; }
+  $('billSave').disabled = true; $('billSavePrint').disabled = true;
+  try {
+    const phone = v.phone.value.trim();
+    let cust = state.customers.find((x) => String(x.name).trim().toLowerCase() === custName.toLowerCase());
+    let custChanged = false;
+    if (!cust) { cust = { id: uid(), name: custName, phone, createdAt: new Date().toISOString() }; state.customers.push(cust); custChanged = true; }
+    else if (phone && String(cust.phone) !== phone) { cust.phone = phone; custChanged = true; }
+    const existing = state.editingBill ? state.invoices.find((x) => x.id === state.editingBill) : null;
+    const t = billTotals();
+    const rec = {
+      id: existing ? existing.id : uid(),
+      number: existing ? existing.number : state.invoices.reduce((m, x) => Math.max(m, Number(x.number) || 0), 0) + 1,
+      date: v.date.value || today(),
+      customerId: cust.id, customerName: custName, customerPhone: phone,
+      items, discount: t.discount, total: t.total,
+      status: v.status.value, notes: v.notes.value.trim(),
+      createdAt: existing ? existing.createdAt : new Date().toISOString()
+    };
+    if (existing) Object.assign(existing, rec); else state.invoices.push(rec);
+    if (custChanged) await saveCustomers();
+    await saveInvoices();
+    $('billDlg').close();
+    if ($('quoteDlg').open) $('quoteDlg').close();
+    if ($('billsDlg').open) renderBills(); else openBillsDlg();
+    toast('تم حفظ الفاتورة ' + billNo(rec.number));
+    if (wantPrint) printBill(rec);
+  } catch (err) {
+    if (err.message !== 'session') { toast('فشل الحفظ: ' + err.message, true); await reload(); if ($('billsDlg').open) renderBills(); }
+  } finally { $('billSave').disabled = false; $('billSavePrint').disabled = false; }
+});
+async function togglePaid(id) {
+  const inv = state.invoices.find((x) => x.id === id);
+  if (!inv) return;
+  try {
+    inv.status = inv.status === 'paid' ? 'unpaid' : 'paid';
+    await saveInvoices();
+    renderBills();
+  } catch (err) {
+    if (err.message !== 'session') { toast('فشل التحديث: ' + err.message, true); await reload(); renderBills(); }
+  }
+}
+async function removeBill(id) {
+  const inv = state.invoices.find((x) => x.id === id);
+  if (!inv) return;
+  if (!confirm('حذف الفاتورة ' + billNo(inv.number) + ' نهائياً؟')) return;
+  try {
+    state.invoices = state.invoices.filter((x) => x.id !== id);
+    await saveInvoices();
+    renderBills();
+    toast('تم الحذف');
+  } catch (err) {
+    if (err.message !== 'session') { toast('فشل الحذف: ' + err.message, true); await reload(); renderBills(); }
+  }
+}
+// يبني نسخة الطباعة في #printArea؛ تنسيقات @media print تُخفي كل ما عداها.
+function buildPrint(inv) {
+  const area = $('printArea'), s = state.settings;
+  area.textContent = '';
+  const top = el('div', 'p-top');
+  const shop = el('div');
+  shop.appendChild(el('h1', '', s.shopName || 'ورشتي'));
+  if (s.shopPhone) shop.appendChild(el('div', '', ltr(s.shopPhone)));
+  if (s.shopAddress) shop.appendChild(el('div', '', s.shopAddress));
+  const meta = el('div', 'p-meta');
+  meta.appendChild(el('div', '', 'فاتورة رقم ' + billNo(inv.number)));
+  meta.appendChild(el('div', '', 'التاريخ: ' + ltr(String(inv.date || ''))));
+  meta.appendChild(el('div', '', inv.status === 'paid' ? 'مدفوعة' : 'غير مدفوعة'));
+  top.appendChild(shop); top.appendChild(meta);
+  area.appendChild(top);
+  area.appendChild(el('div', '', 'الزبون: ' + String(inv.customerName || '') + (inv.customerPhone ? ' · ' + ltr(String(inv.customerPhone)) : '')));
+  const table = el('table'), thead = el('thead'), hr = el('tr'), tbody = el('tbody');
+  ['#', 'البند', 'الكمية', 'سعر الوحدة', 'المجموع'].forEach((t) => hr.appendChild(el('th', '', t)));
+  thead.appendChild(hr); table.appendChild(thead);
+  inv.items.forEach((it, i) => {
+    const tr = el('tr');
+    [String(i + 1), String(it.name), fmtNum(it.qty), fmtMoney(it.price), fmtMoney((Number(it.qty) || 0) * (Number(it.price) || 0))].forEach((t) => tr.appendChild(el('td', '', t)));
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody); area.appendChild(table);
+  const sum = el('div', 'p-sum');
+  const line = (label, value, cls) => { const d = el('div', cls || ''); d.appendChild(el('span', '', label)); d.appendChild(el('span', '', value)); sum.appendChild(d); };
+  const subtotal = itemsSum(inv.items);
+  line('المجموع', fmtMoney(subtotal));
+  if (Number(inv.discount) > 0) line('الخصم', fmtMoney(inv.discount));
+  line('الإجمالي', fmtMoney(inv.total), 'grand');
+  area.appendChild(sum);
+  if (inv.notes) area.appendChild(el('div', 'p-notes', 'ملاحظات: ' + inv.notes));
+}
+function printBill(inv) { buildPrint(inv); window.print(); }
+$('quoteToBill').onclick = () => {
+  const items = quoteItems().map(({ f, q }) => ({ name: String(f.name), qty: q, price: Math.round(unitPrice(f) * 100) / 100 }));
+  if (!items.length) return;
+  openBillDlg(null, items);
+};
+
 /* ---------------- التشغيل ---------------- */
 async function reload() {
   try { await loadData(); render(); } catch (e) { /* عولج في api */ }
@@ -1236,6 +1563,7 @@ $('addBtn').onclick = () => openFileDlg(null);
 $('setBtn').onclick = openSetDlg;
 $('quoteBtn').onclick = openQuoteDlg;
 $('invBtn').onclick = openInvDlg;
+$('billsBtn').onclick = openBillsDlg;
 $('outBtn').onclick = () => { state.imgCache.forEach((u) => URL.revokeObjectURL(u)); state.imgCache.clear(); showLogin(); };
 $('search').addEventListener('input', render);
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
