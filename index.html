@@ -85,6 +85,14 @@
   .totals b { color: var(--amber); }
   .totals .wide { grid-column: 1 / -1; font-size: 1.1rem; }
 
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .chip { background: #eef1f6; border-radius: 999px; padding: .2rem .35rem .2rem .7rem; font-size: .88rem; display: inline-flex; align-items: center; gap: .3rem; }
+  .chip button, .pr-item button { background: transparent; color: var(--danger); padding: 0 .35rem; font-size: 1.05rem; line-height: 1; }
+  .add-row { display: grid; grid-template-columns: 1fr auto; gap: .4rem; }
+  .pr-list { display: flex; flex-direction: column; gap: .35rem; }
+  .pr-item { background: #eef1f6; border-radius: 9px; padding: .4rem .7rem; font-size: .9rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .pr-item small { color: var(--muted); }
+
   #toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff;
     padding: .7rem 1.1rem; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 50; max-width: 92vw; }
   #toast.show { opacity: 1; }
@@ -151,13 +159,17 @@
     <div class="row">
       <label>الحجم (سم³)<input name="volume" type="number" min="0" step="any" dir="ltr"></label>
       <label>وزن الخيط (غرام)<input name="grams" type="number" min="0" step="any" dir="ltr"></label>
-      <label>الخامة<input name="material" placeholder="PLA" maxlength="40"></label>
+      <label>نوع الخيط<select name="material"></select></label>
     </div>
     <div class="row">
       <label>وقت الطباعة: ساعات<input name="hours" type="number" min="0" step="1" dir="ltr"></label>
       <label>دقائق<input name="mins" type="number" min="0" max="59" step="1" dir="ltr"></label>
       <label>السعر (<span id="curLabel"></span>)<input name="price" type="number" min="0" step="any" dir="ltr"></label>
     </div>
+    <label>الطابعة
+      <select name="printerId"></select>
+      <span class="hint">أضف طابعاتك وأنواع الخيوط من الإعدادات.</span>
+    </label>
     <div class="calc-box" id="calcBox" hidden>
       <div id="calcDetail"></div>
       <div class="big" id="calcTotal"></div>
@@ -190,14 +202,34 @@
         </select>
       </label>
     </div>
+    <h3>أنواع الخيوط</h3>
+    <div class="chips" id="matChips"></div>
+    <div class="add-row">
+      <input id="matNew" placeholder="مثال: PLA Silk" maxlength="40">
+      <button class="btn-light" type="button" id="matAdd">إضافة</button>
+    </div>
+    <h3>طابعاتي</h3>
+    <div class="pr-list" id="prList"></div>
+    <div class="row">
+      <label>الشركة<input id="prBrand" list="brandList" maxlength="40" placeholder="اختر أو اكتب"></label>
+      <label>الموديل<input id="prModel" list="modelList" maxlength="40" placeholder="اختر أو اكتب"></label>
+    </div>
+    <div class="row">
+      <label>الواط (اختياري)<input id="prWatts" type="number" min="0" step="any" dir="ltr"></label>
+      <label>استهلاكها لكل ساعة (اختياري)<input id="prRate" type="number" min="0" step="any" dir="ltr"></label>
+    </div>
+    <button class="btn-light" type="button" id="prAdd">+ إضافة الطابعة</button>
+    <datalist id="brandList"></datalist>
+    <datalist id="modelList"></datalist>
+    <span class="hint">إذا تركت الواط أو الاستهلاك فارغاً لطابعة، تُستخدم القيم الافتراضية في قسم حساب التكلفة.</span>
     <h3>حساب التكلفة</h3>
     <div class="row">
       <label>سعر كيلو الخيط<input name="filamentKgPrice" type="number" min="0" step="any" dir="ltr"></label>
       <label>سعر الكيلوواط ساعة<input name="kwhPrice" type="number" min="0" step="any" dir="ltr"></label>
-      <label>استهلاك الطابعة (واط)<input name="printerWatts" type="number" min="0" step="any" dir="ltr"></label>
+      <label>واط الطابعة الافتراضي<input name="printerWatts" type="number" min="0" step="any" dir="ltr"></label>
     </div>
     <div class="row">
-      <label>استهلاك الطابعة لكل ساعة<input name="machineRate" type="number" min="0" step="any" dir="ltr"></label>
+      <label>استهلاك الطابعة لكل ساعة (افتراضي)<input name="machineRate" type="number" min="0" step="any" dir="ltr"></label>
       <label>أجرة ثابتة لكل طبعة<input name="laborPerPrint" type="number" min="0" step="any" dir="ltr"></label>
     </div>
     <div class="row">
@@ -249,8 +281,22 @@ const ROOT_NAME = 'Print3D Manager';
 
 // مخطط قاعدة البيانات: كل تبويب وأعمدته. الدفعات القادمة تضيف تبويبات هنا.
 const SCHEMA = {
-  Files: ['id','name','driveLink','imageId','x','y','z','volume','grams','minutes','price','material','notes','createdAt','folderId','fileName'],
-  Settings: ['key','value']
+  Files: ['id','name','driveLink','imageId','x','y','z','volume','grams','minutes','price','material','notes','createdAt','folderId','fileName','printerId'],
+  Settings: ['key','value'],
+  Materials: ['name'],
+  Printers: ['id','brand','model','watts','machineRate']
+};
+const DEFAULT_MATERIALS = ['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU'];
+// قائمة اقتراحات فقط؛ المستخدم يقدر يكتب أي شركة أو موديل.
+const PRINTER_CATALOG = {
+  'Bambu Lab': ['A1 mini', 'A1', 'P1P', 'P1S', 'X1 Carbon', 'X1E', 'H2D'],
+  'Creality': ['Ender-3 V3 SE', 'Ender-3 V3 KE', 'Ender-3 V3', 'K1', 'K1C', 'K1 Max', 'K2 Plus'],
+  'Prusa': ['MK4S', 'MINI+', 'XL', 'CORE One'],
+  'Anycubic': ['Kobra 2', 'Kobra 3', 'Kobra S1'],
+  'Elegoo': ['Neptune 4', 'Neptune 4 Pro', 'Neptune 4 Max', 'Centauri Carbon'],
+  'Qidi': ['Q1 Pro', 'X-Plus 4', 'X-Max 3'],
+  'Flashforge': ['Adventurer 5M', 'Adventurer 5M Pro'],
+  'Sovol': ['SV06', 'SV08']
 };
 const DEFAULT_SETTINGS = {
   shopName: 'ورشتي', currencyName: 'دولار', currencySymbol: '$', symbolPos: 'before',
@@ -263,6 +309,8 @@ const state = {
   ids: null,                 // { root, images, sheet }
   files: [], filesOnSheet: 0,
   settings: { ...DEFAULT_SETTINGS }, settingsOnSheet: 0,
+  materials: [], materialsOnSheet: 0,
+  printers: [], printersOnSheet: 0,
   editingId: null, imgCache: new Map()
 };
 
@@ -297,18 +345,21 @@ function safeUrl(u) {
 /* ---------------- حاسبة التكلفة ---------------- */
 function S(k) { const n = parseFloat(state.settings[k]); return isFinite(n) && n > 0 ? n : 0; }
 // التكلفة = (خيط + كهرباء + استهلاك طابعة) × (1 + نسبة الفشل) + أجرة ثابتة، والمقترح = التكلفة × (1 + الهامش)
-function calcCost(grams, minutes) {
+function calcCost(grams, minutes, printerId) {
   const g = Number(grams) || 0, h = (Number(minutes) || 0) / 60;
   if (!g && !h) return null;
+  const p = printerId ? state.printers.find((x) => x.id === printerId) : null;
+  const watts = (p && Number(p.watts) > 0) ? Number(p.watts) : S('printerWatts');
+  const rate = (p && p.machineRate !== '' && Number(p.machineRate) >= 0) ? Number(p.machineRate) : S('machineRate');
   const filament = g / 1000 * S('filamentKgPrice');
-  const power = h * S('printerWatts') / 1000 * S('kwhPrice');
-  const machine = h * S('machineRate');
+  const power = h * watts / 1000 * S('kwhPrice');
+  const machine = h * rate;
   const cost = (filament + power + machine) * (1 + S('failurePct') / 100) + S('laborPerPrint');
   return { filament, power, machine, cost, suggested: cost * (1 + S('marginPct') / 100) };
 }
 function unitPrice(f) {
   if (f.price !== '' && f.price != null) return Number(f.price);
-  const c = calcCost(f.grams, f.minutes);
+  const c = calcCost(f.grams, f.minutes, f.printerId);
   return c ? c.suggested : 0;
 }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -386,13 +437,14 @@ async function ensureSheets(isNew) {
   const id = state.ids.sheet;
   const meta = await api(SHEETS + '/' + id + '?fields=sheets.properties(sheetId,title)');
   const have = meta.sheets.map((s) => s.properties);
-  const reqs = [];
+  const reqs = [], added = [];
   Object.keys(SCHEMA).forEach((t) => {
-    if (!have.some((h) => h.title === t)) reqs.push({ addSheet: { properties: { title: t } } });
+    if (!have.some((h) => h.title === t)) { reqs.push({ addSheet: { properties: { title: t } } }); added.push(t); }
   });
   if (isNew) have.filter((h) => !SCHEMA[h.title]).forEach((h) => reqs.push({ deleteSheet: { sheetId: h.sheetId } }));
   if (reqs.length) await api(SHEETS + '/' + id + ':batchUpdate', jsonBody('POST', { requests: reqs }));
   const data = Object.keys(SCHEMA).map((t) => ({ range: t + '!A1', values: [SCHEMA[t]] }));
+  if (added.includes('Materials')) data.push({ range: 'Materials!A2', values: DEFAULT_MATERIALS.map((m) => [m]) });
   await api(SHEETS + '/' + id + '/values:batchUpdate', jsonBody('POST', { valueInputOption: 'RAW', data }));
 }
 async function shrinkImage(file) {
@@ -467,20 +519,25 @@ async function imageUrl(id) {
 /* ---------------- الشيت: قراءة وكتابة ---------------- */
 async function loadData() {
   const id = state.ids.sheet;
+  const ranges = ['Files!A2:' + String.fromCharCode(64 + SCHEMA.Files.length), 'Settings!A2:B', 'Materials!A2:A', 'Printers!A2:E'];
   const url = SHEETS + '/' + id + '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE'
-    + '&ranges=' + encodeURIComponent('Files!A2:' + String.fromCharCode(64 + SCHEMA.Files.length)) + '&ranges=' + encodeURIComponent('Settings!A2:B');
+    + ranges.map((r) => '&ranges=' + encodeURIComponent(r)).join('');
   const r = await api(url);
-  const fRows = (r.valueRanges[0].values || []);
-  const sRows = (r.valueRanges[1].values || []);
-  state.filesOnSheet = fRows.length;
-  state.files = fRows.filter((row) => row[0] !== undefined && row[0] !== '').map((row) => {
+  const rowsOf = (i) => (r.valueRanges[i].values || []);
+  const toObjects = (rows, cols) => rows.filter((row) => row[0] !== undefined && row[0] !== '').map((row) => {
     const o = {};
-    SCHEMA.Files.forEach((k, i) => { o[k] = row[i] === undefined ? '' : row[i]; });
+    cols.forEach((k, i) => { o[k] = row[i] === undefined ? '' : row[i]; });
     return o;
   });
-  state.settingsOnSheet = sRows.length;
+  state.filesOnSheet = rowsOf(0).length;
+  state.files = toObjects(rowsOf(0), SCHEMA.Files);
+  state.settingsOnSheet = rowsOf(1).length;
   state.settings = { ...DEFAULT_SETTINGS };
-  sRows.forEach((row) => { if (row[0] in DEFAULT_SETTINGS) state.settings[row[0]] = String(row[1] === undefined ? '' : row[1]); });
+  rowsOf(1).forEach((row) => { if (row[0] in DEFAULT_SETTINGS) state.settings[row[0]] = String(row[1] === undefined ? '' : row[1]); });
+  state.materialsOnSheet = rowsOf(2).length;
+  state.materials = rowsOf(2).map((row) => String(row[0] === undefined ? '' : row[0]).trim()).filter(Boolean);
+  state.printersOnSheet = rowsOf(3).length;
+  state.printers = toObjects(rowsOf(3), SCHEMA.Printers);
 }
 // يكتب كل الصفوف من A2، ويضيف صفوفاً فارغة لمسح ما تبقى من صفوف قديمة بعد الحذف.
 async function writeTab(tab, rows, previousCount) {
@@ -496,6 +553,12 @@ async function saveFiles() {
   const rows = state.files.map((f) => SCHEMA.Files.map((k) => (f[k] === undefined || f[k] === null) ? '' : f[k]));
   state.filesOnSheet = await writeTab('Files', rows, state.filesOnSheet);
 }
+async function saveLists() {
+  state.materialsOnSheet = await writeTab('Materials', state.materials.map((m) => [m]), state.materialsOnSheet);
+  const rows = state.printers.map((p) => SCHEMA.Printers.map((k) => (p[k] === undefined || p[k] === null) ? '' : p[k]));
+  state.printersOnSheet = await writeTab('Printers', rows, state.printersOnSheet);
+}
+function printerName(p) { return (String(p.brand || '') + ' ' + String(p.model || '')).trim(); }
 async function saveSettings() {
   const rows = Object.keys(DEFAULT_SETTINGS).map((k) => [k, state.settings[k]]);
   state.settingsOnSheet = await writeTab('Settings', rows, state.settingsOnSheet);
@@ -551,10 +614,12 @@ function render() {
     if (f.volume !== '') specs.appendChild(spec('الحجم', fmtNum(f.volume) + ' سم³'));
     if (f.grams !== '') specs.appendChild(spec('الخيط', fmtNum(f.grams) + ' غ'));
     if (f.minutes !== '') specs.appendChild(spec('الوقت', fmtTime(Number(f.minutes))));
-    if (f.material !== '') specs.appendChild(spec('الخامة', String(f.material)));
+    if (f.material !== '') specs.appendChild(spec('النوع', String(f.material)));
+    const pr = f.printerId ? state.printers.find((x) => x.id === f.printerId) : null;
+    if (pr) { const d = spec('الطابعة', printerName(pr)); d.style.gridColumn = '1 / -1'; specs.appendChild(d); }
     body.appendChild(specs);
     if (f.price !== '') body.appendChild(el('div', 'price', fmtMoney(f.price)));
-    const c = calcCost(f.grams, f.minutes);
+    const c = calcCost(f.grams, f.minutes, f.printerId);
     if (c) {
       const line = el('div', 'cost-line');
       line.appendChild(document.createTextNode('التكلفة: '));
@@ -608,8 +673,9 @@ function openFileDlg(id) {
   $('curLabel').textContent = state.settings.currencySymbol || state.settings.currencyName || '';
   const pv = $('preview');
   pv.hidden = true; pv.removeAttribute('src');
+  fillSelects(f);
   if (f) {
-    ['name', 'driveLink', 'x', 'y', 'z', 'volume', 'grams', 'price', 'material', 'notes'].forEach((k) => { form.elements[k].value = f[k]; });
+    ['name', 'driveLink', 'x', 'y', 'z', 'volume', 'grams', 'price', 'material', 'printerId', 'notes'].forEach((k) => { form.elements[k].value = f[k]; });
     if (f.minutes !== '') {
       form.elements.hours.value = Math.floor(f.minutes / 60);
       form.elements.mins.value = Math.round(f.minutes % 60);
@@ -622,13 +688,25 @@ function openFileDlg(id) {
   updateCalcBox();
   $('fileDlg').showModal();
 }
+function fillSelects(f) {
+  const v = $('fileForm').elements;
+  const opt = (sel, value, text) => { const o = el('option', '', text); o.value = value; sel.appendChild(o); };
+  v.material.textContent = '';
+  opt(v.material, '', 'بدون تحديد');
+  const mats = state.materials.slice();
+  if (f && f.material !== '' && !mats.includes(String(f.material))) mats.push(String(f.material)); // قيمة قديمة ليست في القائمة
+  mats.forEach((m) => opt(v.material, m, m));
+  v.printerId.textContent = '';
+  opt(v.printerId, '', 'بدون تحديد (القيم الافتراضية)');
+  state.printers.forEach((p) => opt(v.printerId, p.id, printerName(p)));
+}
 function formMinutes() {
   const v = $('fileForm').elements, h = num(v.hours.value), m = num(v.mins.value);
   return (h === '' && m === '') ? '' : (Number(h || 0) * 60 + Number(m || 0));
 }
 function updateCalcBox() {
   const v = $('fileForm').elements;
-  const c = calcCost(num(v.grams.value), formMinutes());
+  const c = calcCost(num(v.grams.value), formMinutes(), v.printerId.value);
   $('calcBox').hidden = !c;
   if (!c) return;
   $('calcDetail').textContent = 'خيط ' + fmtMoney(c.filament) + ' · كهرباء ' + fmtMoney(c.power) + ' · طابعة ' + fmtMoney(c.machine);
@@ -636,6 +714,7 @@ function updateCalcBox() {
   $('useSuggested').dataset.v = (Math.round(c.suggested * 100) / 100).toString();
 }
 ['grams', 'hours', 'mins'].forEach((k) => $('fileForm').elements[k].addEventListener('input', updateCalcBox));
+$('fileForm').elements.printerId.addEventListener('change', updateCalcBox);
 $('useSuggested').onclick = () => { $('fileForm').elements.price.value = $('useSuggested').dataset.v; };
 $('fileForm').elements.image.addEventListener('change', (e) => {
   const file = e.target.files[0], pv = $('preview');
@@ -659,11 +738,12 @@ $('fileForm').addEventListener('submit', async (e) => {
       volume: num(v.volume.value), grams: num(v.grams.value),
       minutes: formMinutes(),
       price: num(v.price.value),
-      material: v.material.value.trim(),
+      material: v.material.value,
       notes: v.notes.value.trim(),
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
       folderId: existing ? existing.folderId : '',
-      fileName: (existing && link === String(existing.driveLink || '')) ? existing.fileName : ''
+      fileName: (existing && link === String(existing.driveLink || '')) ? existing.fileName : '',
+      printerId: v.printerId.value
     };
     const modelFile = v.model.files[0];
     if (modelFile) {
@@ -710,9 +790,67 @@ async function removeFile(id) {
 }
 
 /* ---------------- نافذة الإعدادات ---------------- */
+let draftMats = [], draftPrinters = [];
+function renderDraftLists() {
+  const chips = $('matChips');
+  chips.textContent = '';
+  draftMats.forEach((m, i) => {
+    const c = el('span', 'chip', m);
+    const x = el('button', '', '×'); x.type = 'button'; x.title = 'حذف';
+    x.onclick = () => { draftMats.splice(i, 1); renderDraftLists(); };
+    c.appendChild(x); chips.appendChild(c);
+  });
+  const list = $('prList');
+  list.textContent = '';
+  if (!draftPrinters.length) list.appendChild(el('span', 'hint', 'لم تُضف أي طابعة بعد.'));
+  draftPrinters.forEach((p, i) => {
+    const row = el('div', 'pr-item');
+    const info = el('span', '', printerName(p) + ' ');
+    const extra = [];
+    if (p.watts !== '') extra.push(fmtNum(p.watts) + ' واط');
+    if (p.machineRate !== '') extra.push(fmtMoney(p.machineRate) + ' / ساعة');
+    if (extra.length) info.appendChild(el('small', '', '(' + extra.join(' · ') + ')'));
+    const x = el('button', '', '×'); x.type = 'button'; x.title = 'حذف';
+    x.onclick = () => { draftPrinters.splice(i, 1); renderDraftLists(); };
+    row.appendChild(info); row.appendChild(x); list.appendChild(row);
+  });
+}
+function fillModelList() {
+  const dl = $('modelList'), brand = $('prBrand').value.trim().toLowerCase();
+  dl.textContent = '';
+  const key = Object.keys(PRINTER_CATALOG).find((b) => b.toLowerCase() === brand);
+  (key ? PRINTER_CATALOG[key] : []).forEach((m) => { const o = document.createElement('option'); o.value = m; dl.appendChild(o); });
+}
+function addDraftMaterial() {
+  const name = $('matNew').value.trim();
+  if (!name) return;
+  if (draftMats.some((m) => m.toLowerCase() === name.toLowerCase())) { toast('هذا النوع موجود', true); return; }
+  draftMats.push(name); $('matNew').value = ''; renderDraftLists();
+}
+function addDraftPrinter() {
+  const brand = $('prBrand').value.trim(), model = $('prModel').value.trim();
+  if (!brand && !model) { toast('اكتب الشركة أو الموديل', true); return; }
+  draftPrinters.push({ id: uid(), brand, model, watts: num($('prWatts').value), machineRate: num($('prRate').value) });
+  ['prBrand', 'prModel', 'prWatts', 'prRate'].forEach((k) => { $(k).value = ''; });
+  fillModelList(); renderDraftLists();
+}
+$('matAdd').onclick = addDraftMaterial;
+$('prAdd').onclick = addDraftPrinter;
+$('prBrand').addEventListener('input', fillModelList);
+// Enter داخل خانات الإضافة يضيف العنصر بدل حفظ الإعدادات كلها
+$('matNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addDraftMaterial(); } });
+['prBrand', 'prModel', 'prWatts', 'prRate'].forEach((k) => $(k).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addDraftPrinter(); } }));
+(function fillBrandList() {
+  Object.keys(PRINTER_CATALOG).forEach((b) => { const o = document.createElement('option'); o.value = b; $('brandList').appendChild(o); });
+})();
+
 function openSetDlg() {
   const v = $('setForm').elements;
   Object.keys(DEFAULT_SETTINGS).forEach((k) => { v[k].value = state.settings[k]; });
+  draftMats = state.materials.slice();
+  draftPrinters = state.printers.map((p) => ({ ...p }));
+  ['matNew', 'prBrand', 'prModel', 'prWatts', 'prRate'].forEach((k) => { $(k).value = ''; });
+  fillModelList(); renderDraftLists();
   $('sheetLink').href = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(state.ids.sheet);
   $('folderLink').href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(state.ids.root);
   $('setDlg').showModal();
@@ -723,12 +861,15 @@ $('setForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     Object.keys(DEFAULT_SETTINGS).forEach((k) => { state.settings[k] = v[k].value.trim(); });
+    state.materials = draftMats.slice();
+    state.printers = draftPrinters.map((p) => ({ ...p }));
     await saveSettings();
+    await saveLists();
     $('setDlg').close();
     render();
     toast('تم حفظ الإعدادات');
   } catch (err) {
-    if (err.message !== 'session') toast('فشل الحفظ: ' + err.message, true);
+    if (err.message !== 'session') { toast('فشل الحفظ: ' + err.message, true); reload(); }
   } finally { btn.disabled = false; }
 });
 
@@ -756,7 +897,7 @@ function quoteItems() {
 function quoteSums() {
   const t = { grams: 0, minutes: 0, cost: 0, price: 0 };
   quoteItems().forEach(({ f, q }) => {
-    const c = calcCost(f.grams, f.minutes);
+    const c = calcCost(f.grams, f.minutes, f.printerId);
     t.grams += (Number(f.grams) || 0) * q;
     t.minutes += (Number(f.minutes) || 0) * q;
     t.cost += (c ? c.cost : 0) * q;
