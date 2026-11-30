@@ -97,9 +97,9 @@
   .spool.low { border-color: var(--danger); background: #fdf6f5; }
   .spool-head, .spool-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .92rem; }
   .spool-foot button { padding: .3rem .7rem; font-size: .85rem; }
-  .bar { height: 8px; background: #e3e8ef; border-radius: 99px; overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--teal); }
-  .low .bar i { background: var(--danger); }
+  .meter { height: 8px; background: #e3e8ef; border-radius: 99px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--teal); }
+  .low .meter i { background: var(--danger); }
   .inv-list { display: flex; flex-direction: column; gap: .5rem; }
   .btn-print { width: 100%; padding: .4rem; font-size: .9rem; }
   .stock { font-size: .86rem; color: var(--muted); }
@@ -1040,7 +1040,7 @@ function renderInv() {
     const head = el('div', 'spool-head');
     head.appendChild(el('b', '', spoolName(s)));
     head.appendChild(el('span', '', fmtNum(left) + ' / ' + fmtNum(total) + ' غ'));
-    const bar = el('div', 'bar'), fill = document.createElement('i');
+    const bar = el('div', 'meter'), fill = document.createElement('i');
     fill.style.width = (total > 0 ? Math.max(0, Math.min(100, left / total * 100)) : 0) + '%';
     bar.appendChild(fill);
     const foot = el('div', 'spool-foot');
